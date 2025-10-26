@@ -1,0 +1,395 @@
+openapi: 3.0.3
+info:
+  title: Daily Aggregator API
+  description: An API that aggregates learning logs and returns moving averages for language learning applications
+  version: 1.0.0
+  contact:
+    name: Daily Aggregator Team
+    email: support@dailyaggregator.com
+
+servers:
+  - url: http://localhost:8000/api
+    description: Development server
+  - url: https://api.dailyaggregator.com/api
+    description: Production server
+
+paths:
+  /records:
+    post:
+      summary: Create a learning record
+      description: Create a new learning record with idempotence support
+      tags:
+        - Learning Records
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/LearningRecordCreate'
+            example:
+              user_id: "user123"
+              word_count: 100
+              study_time_minutes: 30
+              timestamp: "2024-01-15T10:30:00Z"
+              timezone: "UTC"
+              idempotency_key: "unique_key_123"
+      responses:
+        '201':
+          description: Learning record created successfully
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/LearningRecord'
+        '200':
+          description: Learning record already exists (idempotency)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/LearningRecord'
+        '400':
+          description: Bad request
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+
+  /users/{user_id}/summary:
+    get:
+      summary: Get user summary with moving averages
+      description: Get aggregated summary for a user within a date range with moving averages
+      tags:
+        - User Summary
+      parameters:
+        - name: user_id
+          in: path
+          required: true
+          description: User identifier
+          schema:
+            type: string
+            example: "user123"
+        - name: from
+          in: query
+          required: true
+          description: Start date in ISO-8601 format
+          schema:
+            type: string
+            format: date-time
+            example: "2024-01-01T00:00:00Z"
+        - name: to
+          in: query
+          required: true
+          description: End date in ISO-8601 format
+          schema:
+            type: string
+            format: date-time
+            example: "2024-01-31T23:59:59Z"
+        - name: granularity
+          in: query
+          required: true
+          description: Time granularity for aggregation
+          schema:
+            type: string
+            enum: [hour, day, month]
+            example: "day"
+        - name: timezone
+          in: query
+          required: false
+          description: User's timezone
+          schema:
+            type: string
+            example: "America/New_York"
+      responses:
+        '200':
+          description: Summary retrieved successfully
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/UserSummary'
+        '400':
+          description: Bad request
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+
+  /users/{user_id}/records:
+    get:
+      summary: Get user learning records
+      description: Get all learning records for a user (for debugging/testing)
+      tags:
+        - Learning Records
+      parameters:
+        - name: user_id
+          in: path
+          required: true
+          description: User identifier
+          schema:
+            type: string
+            example: "user123"
+        - name: page
+          in: query
+          required: false
+          description: Page number
+          schema:
+            type: integer
+            default: 1
+            example: 1
+        - name: page_size
+          in: query
+          required: false
+          description: Records per page
+          schema:
+            type: integer
+            default: 50
+            example: 50
+      responses:
+        '200':
+          description: Records retrieved successfully
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/UserRecords'
+
+  /health:
+    get:
+      summary: Health check
+      description: Check API health status
+      tags:
+        - System
+      responses:
+        '200':
+          description: API is healthy
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HealthCheck'
+
+components:
+  schemas:
+    LearningRecordCreate:
+      type: object
+      required:
+        - user_id
+        - word_count
+        - study_time_minutes
+      properties:
+        user_id:
+          type: string
+          description: User identifier
+          example: "user123"
+        word_count:
+          type: integer
+          minimum: 0
+          maximum: 10000
+          description: Number of words studied
+          example: 100
+        study_time_minutes:
+          type: integer
+          minimum: 0
+          maximum: 1440
+          description: Study time in minutes
+          example: 30
+        timestamp:
+          type: string
+          format: date-time
+          description: When the learning session occurred (optional, defaults to server time)
+          example: "2024-01-15T10:30:00Z"
+        timezone:
+          type: string
+          description: Timezone of the learning session (optional, defaults to UTC)
+          example: "UTC"
+        idempotency_key:
+          type: string
+          description: Unique key to prevent duplicate submissions (optional)
+          example: "unique_key_123"
+
+    LearningRecord:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+          description: Unique record identifier
+          example: "550e8400-e29b-41d4-a716-446655440000"
+        user_id:
+          type: string
+          description: User identifier
+          example: "user123"
+        word_count:
+          type: integer
+          description: Number of words studied
+          example: 100
+        study_time_minutes:
+          type: integer
+          description: Study time in minutes
+          example: 30
+        study_time_hours:
+          type: number
+          format: float
+          description: Study time in hours
+          example: 0.5
+        timestamp:
+          type: string
+          format: date-time
+          description: When the learning session occurred
+          example: "2024-01-15T10:30:00Z"
+        timezone:
+          type: string
+          description: Timezone of the learning session
+          example: "UTC"
+        created_at:
+          type: string
+          format: date-time
+          description: Record creation time
+          example: "2024-01-15T10:30:00Z"
+        updated_at:
+          type: string
+          format: date-time
+          description: Record update time
+          example: "2024-01-15T10:30:00Z"
+
+    UserSummary:
+      type: object
+      properties:
+        period_start:
+          type: string
+          format: date-time
+          description: Start of the summary period
+          example: "2024-01-01T00:00:00Z"
+        period_end:
+          type: string
+          format: date-time
+          description: End of the summary period
+          example: "2024-01-31T23:59:59Z"
+        granularity:
+          type: string
+          enum: [hour, day, month]
+          description: Time granularity used
+          example: "day"
+        total_word_count:
+          type: integer
+          description: Total words studied in the period
+          example: 5000
+        total_study_time_minutes:
+          type: integer
+          description: Total study time in minutes
+          example: 1500
+        total_study_time_hours:
+          type: number
+          format: float
+          description: Total study time in hours
+          example: 25.0
+        record_count:
+          type: integer
+          description: Number of learning records in the period
+          example: 30
+        moving_average_word_count:
+          type: number
+          format: float
+          nullable: true
+          description: Simple moving average of word count
+          example: 166.67
+        moving_average_study_time_minutes:
+          type: number
+          format: float
+          nullable: true
+          description: Simple moving average of study time in minutes
+          example: 50.0
+        buckets:
+          type: array
+          description: Time buckets with aggregated data
+          items:
+            $ref: '#/components/schemas/TimeBucket'
+
+    TimeBucket:
+      type: object
+      properties:
+        period_start:
+          type: string
+          format: date-time
+          description: Start of the bucket period
+          example: "2024-01-01T00:00:00Z"
+        period_end:
+          type: string
+          format: date-time
+          description: End of the bucket period
+          example: "2024-01-02T00:00:00Z"
+        word_count:
+          type: integer
+          description: Words studied in this bucket
+          example: 200
+        study_time_minutes:
+          type: integer
+          description: Study time in minutes for this bucket
+          example: 60
+        study_time_hours:
+          type: number
+          format: float
+          description: Study time in hours for this bucket
+          example: 1.0
+        record_count:
+          type: integer
+          description: Number of records in this bucket
+          example: 2
+        moving_average_word_count:
+          type: number
+          format: float
+          nullable: true
+          description: Moving average word count for this bucket
+          example: 175.0
+        moving_average_study_time_minutes:
+          type: number
+          format: float
+          nullable: true
+          description: Moving average study time for this bucket
+          example: 52.5
+
+    UserRecords:
+      type: object
+      properties:
+        records:
+          type: array
+          description: List of learning records
+          items:
+            $ref: '#/components/schemas/LearningRecord'
+        total_count:
+          type: integer
+          description: Total number of records
+          example: 100
+        page:
+          type: integer
+          description: Current page number
+          example: 1
+        page_size:
+          type: integer
+          description: Records per page
+          example: 50
+
+    HealthCheck:
+      type: object
+      properties:
+        status:
+          type: string
+          description: Health status
+          example: "healthy"
+        timestamp:
+          type: string
+          format: date-time
+          description: Current server time
+          example: "2024-01-15T10:30:00Z"
+
+    Error:
+      type: object
+      properties:
+        error:
+          type: string
+          description: Error message
+          example: "Invalid datetime format"
+
+tags:
+  - name: Learning Records
+    description: Operations related to learning records
+  - name: User Summary
+    description: Operations for user data aggregation and summaries
+  - name: System
+    description: System health and status operations
